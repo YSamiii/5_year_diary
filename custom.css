@@ -1,0 +1,6 @@
+.configuration-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px}
+.configuration-grid label{margin:0!important}
+.configuration-grid input{background:#faf8f2;border:1px solid #dcd6ca;border-radius:10px;height:43px;padding:0 11px;width:100%}
+.configuration-note{color:#858780;font-size:12px;line-height:1.65;margin:13px 0 0}
+.settings-saved{color:#607064;background:#eef1e9;border-radius:10px;padding:9px 11px;margin-top:12px;font-size:12px}
+@media(max-width:520px){.configuration-grid{grid-template-columns:1fr}}
