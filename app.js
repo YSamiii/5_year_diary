@@ -31,6 +31,7 @@
   let auth = null, cloud = null, currentUser = null;
   let entriesUnsubscribe = null, settingsUnsubscribe = null;
   let authDialog = '', authError = '', syncState = '本机模式';
+  let viewerMediaId = '';
   const entrySyncTimers = new Map();
   let settingsSyncTimer = null;
 
@@ -73,13 +74,51 @@
     if (!objectUrls.has(item.id)) objectUrls.set(item.id, URL.createObjectURL(item.blob));
     return objectUrls.get(item.id);
   }
+  function allVisibleMedia() { return Object.values(mediaByDate).flat(); }
+  function renderMediaItems(date) {
+    const items = mediaByDate[date] || [];
+    const renderedLiveGroups = new Set();
+    return items.map(item => {
+      if (item.liveGroup) {
+        if (renderedLiveGroups.has(item.liveGroup)) return '';
+        const imageItem = items.find(other => other.liveGroup === item.liveGroup && other.type.startsWith('image/'));
+        const videoItem = items.find(other => other.liveGroup === item.liveGroup && other.type.startsWith('video/'));
+        if (imageItem && videoItem) {
+          renderedLiveGroups.add(item.liveGroup);
+          return `<div class="media-item image live-item"><button class="media-open" data-action="open-media" data-id="${imageItem.id}" aria-label="打开 Live Photo"><img src="${mediaUrl(imageItem)}" alt="${escapeHTML(imageItem.name)}" loading="lazy"><span class="live-badge">◉ LIVE</span></button><button class="media-delete" data-action="delete-live" data-group="${escapeHTML(item.liveGroup)}" data-date="${date}" aria-label="删除 Live Photo">×</button></div>`;
+        }
+      }
+      return `<div class="media-item ${item.type.split('/')[0]}">${item.type.startsWith('image/') ? `<button class="media-open" data-action="open-media" data-id="${item.id}" aria-label="查看原图"><img src="${mediaUrl(item)}" alt="${escapeHTML(item.name)}" loading="lazy"></button>` : item.type.startsWith('video/') ? `<button class="media-open video-open" data-action="open-media" data-id="${item.id}" aria-label="查看原视频"><video src="${mediaUrl(item)}" playsinline preload="metadata"></video><span class="play-badge">▶</span></button>` : `<div class="audio-label">♫ ${escapeHTML(item.name)}</div><audio src="${mediaUrl(item)}" controls preload="metadata"></audio>`}<button class="media-delete" data-action="delete-media" data-id="${item.id}" data-date="${date}" aria-label="删除附件">×</button></div>`;
+    }).join('');
+  }
+  function renderMediaViewer() {
+    const item = allVisibleMedia().find(media => media.id === viewerMediaId);
+    if (!item) return '';
+    const pair = item.liveGroup ? allVisibleMedia().find(media => media.liveGroup === item.liveGroup && media.type.startsWith('video/')) : null;
+    const content = pair ? `<div class="viewer-live-label">◉ LIVE</div><video src="${mediaUrl(pair)}" poster="${mediaUrl(item)}" controls autoplay playsinline loop></video>` : item.type.startsWith('image/') ? `<img src="${mediaUrl(item)}" alt="${escapeHTML(item.name)}">` : `<video src="${mediaUrl(item)}" controls autoplay playsinline></video>`;
+    return `<div class="media-viewer" data-action="close-media"><button class="viewer-close" data-action="close-media" aria-label="关闭">×</button><div class="viewer-content" data-action="viewer-content">${content}<div class="viewer-name">${escapeHTML(item.liveGroup ? item.name.replace(/\.[^.]+$/, '') + ' · Live Photo' : item.name)}</div></div></div>`;
+  }
+  async function deleteLiveGroup(group, date) {
+    const targets = (mediaByDate[date] || []).filter(item => item.liveGroup === group);
+    const db = await openMediaDB();
+    const tx = db.transaction(MEDIA_STORE, 'readwrite');
+    const store = tx.objectStore(MEDIA_STORE);
+    targets.forEach(item => { store.delete(item.id); if (objectUrls.has(item.id)) { URL.revokeObjectURL(objectUrls.get(item.id)); objectUrls.delete(item.id); } });
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    await loadMedia(); render(); showToast('Live Photo 已删除');
+  }
   async function storeMedia(date, files) {
     const allowed = [...files].filter(file => /^(image|video|audio)\//.test(file.type));
     if (!allowed.length) return showToast('请选择照片、视频或音频文件');
     const db = await openMediaDB();
     const tx = db.transaction(MEDIA_STORE, 'readwrite');
     const store = tx.objectStore(MEDIA_STORE);
-    allowed.forEach(file => store.put({ id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, ownerUid: currentUser ? currentUser.uid : 'guest', date, name: file.name, type: file.type, size: file.size, blob: file, createdAt: new Date().toISOString() }));
+    const stem = file => file.name.replace(/\.[^.]+$/, '').toLowerCase();
+    allowed.forEach(file => {
+      const kind = file.type.split('/')[0];
+      const isLivePair = (kind === 'image' || kind === 'video') && allowed.some(other => other !== file && stem(other) === stem(file) && other.type.split('/')[0] !== kind && ['image', 'video'].includes(other.type.split('/')[0]));
+      store.put({ id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, ownerUid: currentUser ? currentUser.uid : 'guest', date, name: file.name, type: file.type, size: file.size, blob: file, liveGroup: isLivePair ? stem(file) : '', createdAt: new Date().toISOString() });
+    });
     await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
     await loadMedia();
     if (!entries[date]) updateEntry(date, { text: '', tags: [] });
@@ -190,7 +229,7 @@
   function shell(content) {
     const account = currentUser ? `<button class="account-button signed-in" data-action="open-auth" title="${escapeHTML(currentUser.email || '')}"><span>✓</span><b>${escapeHTML((currentUser.email || '账号').split('@')[0])}</b></button>` : `<button class="account-button" data-action="open-auth"><span>↻</span><b>登录同步</b></button>`;
     const status = currentUser ? `<div class="sync-banner"><span class="sync-dot"></span><strong>${escapeHTML(syncState)}</strong><small>照片、视频和音频仅保存在本机</small></div>` : `<div class="sync-banner local"><span class="sync-dot"></span><strong>当前仅保存在本机</strong><small>登录后，文字、标签和年份设置可跨设备同步</small></div>`;
-    return `<main class="app-shell"><header class="topbar">${brand()}<div class="top-actions"><button class="round-button" data-action="view" data-view="search" aria-label="搜索日记">⌕</button>${account}</div></header>${status}${content}${nav()}</main>${authDialog ? renderAuthDialog() : ''}`;
+    return `<main class="app-shell"><header class="topbar">${brand()}<div class="top-actions"><button class="round-button" data-action="view" data-view="search" aria-label="搜索日记">⌕</button>${account}</div></header>${status}${content}${nav()}</main>${authDialog ? renderAuthDialog() : ''}${viewerMediaId ? renderMediaViewer() : ''}`;
   }
 
   function renderAuthDialog() {
@@ -207,8 +246,8 @@
       const date = dateForYear(year, selectedDate);
       const entry = entries[date] || { date, text: '', tags: [], updatedAt: '' };
       const tags = (entry.tags || []).map(tag => `<button data-action="remove-tag" data-date="${date}" data-tag="${escapeHTML(tag)}">#${escapeHTML(tag)} <span>×</span></button>`).join('');
-      const media = (mediaByDate[date] || []).map(item => `<div class="media-item ${item.type.split('/')[0]}">${item.type.startsWith('image/') ? `<img src="${mediaUrl(item)}" alt="${escapeHTML(item.name)}" loading="lazy">` : item.type.startsWith('video/') ? `<video src="${mediaUrl(item)}" controls playsinline preload="metadata"></video>` : `<div class="audio-label">♫ ${escapeHTML(item.name)}</div><audio src="${mediaUrl(item)}" controls preload="metadata"></audio>`}<button class="media-delete" data-action="delete-media" data-id="${item.id}" data-date="${date}" aria-label="删除附件">×</button></div>`).join('');
-      return `<article class="entry-card ${year === now.getFullYear() ? 'current' : ''}"><div class="year-rail"><strong>${year}</strong><span>${yearLabel(year)}</span><i></i></div><div class="entry-body"><textarea data-entry-date="${date}" placeholder="${year === now.getFullYear() ? '今天发生了什么？此刻心里有什么？' : '这一年还没有留下文字…'}">${escapeHTML(entry.text)}</textarea>${media ? `<div class="media-grid">${media}</div>` : ''}<div class="attachment-row"><label class="attachment-button">＋ 照片 / 视频 / 音频<input data-media-input="${date}" type="file" accept="image/*,video/*,audio/*" multiple></label><small>仅本机 · 不参与同步</small></div><div class="tag-list">${tags}</div><div class="tag-input-row"><span>#</span><input data-tag-input="${date}" placeholder="添加标签，用逗号分隔"><button data-action="add-tag" data-date="${date}">添加</button></div>${entry.updatedAt || media ? `<div class="saved-state"><span>✓</span> ${currentUser ? '文字自动保存并同步' : '已自动保存到本机'}</div>` : ''}</div></article>`;
+      const media = renderMediaItems(date);
+      return `<article class="entry-card ${year === now.getFullYear() ? 'current' : ''}"><div class="year-rail"><strong>${year}</strong><span>${yearLabel(year)}</span><i></i></div><div class="entry-body"><textarea data-entry-date="${date}" placeholder="${year === now.getFullYear() ? '今天发生了什么？此刻心里有什么？' : '这一年还没有留下文字…'}">${escapeHTML(entry.text)}</textarea>${media ? `<div class="media-grid">${media}</div>` : ''}<div class="attachment-row"><label class="attachment-button">＋ 照片 / 视频 / 音频<input data-media-input="${date}" type="file" accept="image/*,video/*,audio/*" multiple></label><small>仅本机 · Live Photo 需同时选择原图和同名 MOV</small></div><div class="tag-list">${tags}</div><div class="tag-input-row"><span>#</span><input data-tag-input="${date}" placeholder="添加标签，用逗号分隔"><button data-action="add-tag" data-date="${date}">添加</button></div>${entry.updatedAt || media ? `<div class="saved-state"><span>✓</span> ${currentUser ? '文字自动保存并同步' : '已自动保存到本机'}</div>` : ''}</div></article>`;
     }).join('');
     const displayDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(parseDate(selectedDate));
     return shell(`<section class="date-hero"><button class="arrow" data-action="day" data-offset="-1">‹</button><div><div class="eyebrow">今天，写下一点点</div><button class="date-picker-button" data-action="pick-date"><span>${displayDate}</span><i>⌄</i></button><div class="quick-date-row"><label>📅 快速选择日期<input id="date-picker" type="date" value="${selectedDate}" aria-label="快速选择日期"></label>${selectedDate !== localDate(now) ? '<button data-action="today">回到今天</button>' : ''}</div><p>${selectedDate === localDate(now) ? '此刻会成为明年的回忆。' : '翻开这一天，看看时光留下了什么。'}</p></div><button class="arrow" data-action="day" data-offset="1">›</button></section><section class="progress-card"><div><span>这一天的${settings.yearCount}年</span><strong>${filled}<small>/${settings.yearCount}</small></strong></div><div class="progress-track"><span style="width:${filled / settings.yearCount * 100}%"></span></div></section><section class="year-stack">${cards}</section>`);
@@ -307,7 +346,7 @@
     showToast('正在整理完整备份…');
     try {
       const attachments = [];
-      for (const items of Object.values(mediaByDate)) for (const item of items) attachments.push({ id: item.id, date: item.date, name: item.name, type: item.type, size: item.size, createdAt: item.createdAt, data: await blobToDataURL(item.blob) });
+      for (const items of Object.values(mediaByDate)) for (const item of items) attachments.push({ id: item.id, date: item.date, name: item.name, type: item.type, size: item.size, liveGroup: item.liveGroup || '', createdAt: item.createdAt, data: await blobToDataURL(item.blob) });
       const list = Object.values(entries);
       download(`${journalTitle()}-完整备份.json`, JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), settings, entries: list, attachments }), 'application/json');
       showToast(`已备份 ${list.length} 篇日记和 ${attachments.length} 个附件`);
@@ -327,7 +366,7 @@
           const db = await openMediaDB();
           const tx = db.transaction(MEDIA_STORE, 'readwrite');
           const store = tx.objectStore(MEDIA_STORE);
-          data.attachments.forEach(item => store.put({ id: item.id, ownerUid: currentUser ? currentUser.uid : 'guest', date: item.date, name: item.name, type: item.type, size: item.size, createdAt: item.createdAt, blob: dataURLToBlob(item.data) }));
+          data.attachments.forEach(item => store.put({ id: item.id, ownerUid: currentUser ? currentUser.uid : 'guest', date: item.date, name: item.name, type: item.type, size: item.size, liveGroup: item.liveGroup || '', createdAt: item.createdAt, blob: dataURLToBlob(item.data) }));
           await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
           await loadMedia();
         }
@@ -444,6 +483,7 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && event.target.matches('[data-tag-input]')) { event.preventDefault(); addTags(event.target.dataset.tagInput, event.target.value); }
+    if (event.key === 'Escape' && viewerMediaId) { viewerMediaId = ''; render(); }
   });
   document.addEventListener('submit', async event => {
     if (event.target.id !== 'auth-form') return;
@@ -474,6 +514,9 @@
     if (action === 'add-tag') { const input = document.querySelector(`[data-tag-input="${button.dataset.date}"]`); addTags(button.dataset.date, input?.value || ''); }
     if (action === 'remove-tag') { const entry = entries[button.dataset.date]; updateEntry(button.dataset.date, { tags: (entry.tags || []).filter(tag => tag !== button.dataset.tag) }); render(); }
     if (action === 'delete-media') await deleteMedia(button.dataset.id, button.dataset.date);
+    if (action === 'delete-live') await deleteLiveGroup(button.dataset.group, button.dataset.date);
+    if (action === 'open-media') { viewerMediaId = button.dataset.id; render(); }
+    if (action === 'close-media') { viewerMediaId = ''; render(); }
     if (action === 'open-auth') { authDialog = currentUser ? 'account' : 'login'; authError = ''; render(); }
     if (action === 'close-auth') { authDialog = ''; authError = ''; render(); }
     if (action === 'auth-tab') { authDialog = button.dataset.mode; authError = ''; render(); }
