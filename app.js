@@ -15,7 +15,7 @@
     measurementId: 'G-QVDP22XMSZ'
   };
   const now = new Date();
-  const defaults = { startYear: now.getFullYear() - 4, yearCount: 5 };
+  const defaults = { startYear: now.getFullYear() - 4, yearCount: 5, language: 'system', theme: 'system' };
   let entries = readJSON(ENTRY_KEY, {});
   let settings = normalizeSettings(readJSON(SETTINGS_KEY, defaults));
   let selectedDate = localDate(now);
@@ -35,13 +35,71 @@
   const entrySyncTimers = new Map();
   let settingsSyncTimer = null;
 
+  const EN = {
+    '返回日记':'Back to journal','写日记':'Journal','搜索':'Search','设置与导出':'Settings & Export','登录同步':'Sign in','文字已同步':'Text synced','正在同步…':'Syncing…','离线可继续写':'Offline — keep writing','同步暂时中断':'Sync paused','等待联网同步':'Waiting for connection','本机模式':'On-device mode','同步服务未加载':'Sync unavailable',
+    '照片、视频和音频仅保存在本机':'Photos, videos and audio stay on this device','当前仅保存在本机':'Currently saved on this device only','登录后，文字、标签和年份设置可跨设备同步':'Sign in to sync text, tags and year settings across devices','今天，写下一点点':'Write a little today','此刻会成为明年的回忆。':'This moment becomes next year’s memory.','翻开这一天，看看时光留下了什么。':'Open this day and see what time has kept.','📅 快速选择日期':'📅 Jump to a date','回到今天':'Back to today','今天发生了什么？此刻心里有什么？':'What happened today? What is on your mind?','这一年还没有留下文字…':'Nothing written for this year yet…','＋ 照片 / 视频 / 音频':'＋ Photo / Video / Audio','仅本机 · Live Photo 需同时选择原图和同名 MOV':'On this device only · Live Photo needs its image and matching MOV','添加标签，用逗号分隔':'Add tags, separated by commas','添加':'Add','文字自动保存并同步':'Text saved and synced','已自动保存到本机':'Saved on this device',
+    '翻阅时光':'LOOK BACK','搜索日记':'Search journal','按标签或文字，找回某个瞬间。':'Find a moment by tag or text.','搜索日记内容…':'Search journal text…','全部':'All','篇日记':'entries','还没有找到记录':'No entries found','换个标签或关键词试试吧。':'Try another tag or keyword.','妥善收藏':'KEEP IT SAFE','设置与导出':'Settings & Export','自定义日记年份，并导出你想保留的部分。':'Choose your journal years and export what you want to keep.','多设备文字同步':'Multi-device text sync','当前账号：':'Signed in as:','✓ 文字、Tag 和年份设置会自动同步；媒体附件仅保存在本机。':'✓ Text, tags and year settings sync automatically; media stays on this device.','查看同步账号':'View sync account','登录后，文字、Tag 和年份设置可以在手机、iPad 和电脑之间自动同步。':'Sign in to sync text, tags and year settings across phone, iPad and computer.','登录或创建账号':'Sign in or create account','显示与语言':'Appearance & Language','语言':'Language','跟随系统':'Follow system','中文':'中文','英文':'English','主题':'Theme','白天模式':'Light','黑夜模式':'Dark','默认跟随手机系统；也可以在这里固定选择。':'By default the app follows your device. You can also choose a fixed option.','日记年份设置':'Journal year settings','从哪一年开始':'Starting year','一共记录多少年':'Number of years','修改后自动保存；已有日记不会被删除。':'Changes save automatically; existing entries are not deleted.','选择导出范围':'Choose export range','标签':'Tag','全部标签':'All tags','自定义日期':'Custom dates','全部日期':'All dates','开始':'Start','结束':'End','导出 PDF':'Export PDF','PDF 会包含本机照片缩略图；视频和音频以附件名称列出。':'PDF includes local photo thumbnails; videos and audio are listed by filename.','完整备份与恢复':'Full backup & restore','完整 JSON 备份包含当前账号的正文、标签、年份设置及这台设备上的媒体附件。':'The full JSON backup includes this account’s text, tags, year settings and media stored on this device.','下载完整备份':'Download full backup','从备份恢复':'Restore from backup','文字私人云端同步，附件只存本机':'Private text sync; media stays on device','当前全部保存在本机':'Everything is currently stored on this device','朋友之间的数据互相隔离。照片、视频和音频不会上传云端。':'Each account is private. Photos, videos and audio are not uploaded.','登录后才会同步文字、Tag 和年份设置。':'Sign in to sync text, tags and year settings.','安装到桌面':'Install app','安装到手机桌面':'Add to Home Screen','iPhone/iPad：用 Safari 打开后，点“分享” → “添加到主屏幕”。':'iPhone/iPad: open in Safari, tap Share → Add to Home Screen.',
+    '文字日记已同步':'Text journal synced','同一账号登录其他设备，即可看到文字、Tag 和年份设置。':'Sign in with the same account on another device to see text, tags and year settings.','媒体附件仍只保存在添加它们的设备。':'Media remains only on the device where it was added.','退出登录':'Sign out','创建同步账号':'Create sync account','登录并同步':'Sign in and sync','每个人使用自己的邮箱，日记彼此独立。':'Each person uses their own email and has a private journal.','在另一台设备登录同一账号即可同步。':'Use the same account on another device to sync.','登录':'Sign in','注册':'Create account','邮箱':'Email','密码':'Password','至少 6 位':'At least 6 characters','注册并开始同步':'Create account & sync','忘记密码':'Forgot password','文字、Tag 和年份设置会保存到你的私人云端账号；媒体附件不会上传。':'Text, tags and year settings are stored in your private cloud account; media is not uploaded.'
+  };
+
+  Object.assign(EN, {
+    '语言将跟随系统':'Language will follow your device','语言设置已保存':'Language saved','主题将跟随系统':'Theme will follow your device','主题设置已保存':'Theme saved','年份设置已保存':'Year settings saved','年数设置已保存':'Year count saved','当前条件下没有日记':'No entries match these filters','请允许弹出窗口后重试':'Please allow pop-ups and try again','账号已创建':'Account created','登录成功':'Signed in','已退出登录':'Signed out','密码重设邮件已发送':'Password reset email sent','请输入注册邮箱，我们会发送密码重设邮件：':'Enter your account email to receive a password reset link:','这个邮箱已经注册，请切换到“登录”。':'This email is already registered. Switch to Sign in.','邮箱格式不正确。':'Enter a valid email address.','密码至少需要 6 位。':'Password must be at least 6 characters.','邮箱或密码不正确。':'Incorrect email or password.','尝试次数过多，请稍后再试。':'Too many attempts. Please try again later.','网络连接失败，请联网后重试。':'Network error. Reconnect and try again.','暂时无法完成，请稍后重试。':'Unable to complete this right now. Please try again.','附件保存失败，设备空间可能不足':'Could not save media. Your device may be low on space.','媒体存储暂时无法使用':'Media storage is temporarily unavailable.','附件已删除':'Attachment deleted','Live Photo 已删除':'Live Photo deleted','请选择照片、视频或音频文件':'Choose a photo, video or audio file','正在整理完整备份…':'Preparing full backup…','无法读取这个备份文件':'Could not read this backup file','备份生成失败，请减少附件后重试':'Could not create backup. Try again with fewer media files.','年份设置暂未同步':'Year settings have not synced yet'
+  });
+
+  function effectiveLanguage() { return settings.language === 'system' ? (/^zh/i.test(navigator.language || '') ? 'zh' : 'en') : settings.language; }
+  function effectiveTheme() { return settings.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : settings.theme; }
+  function tr(value) {
+    if (effectiveLanguage() !== 'en') return value;
+    if (EN[value]) return EN[value];
+    let match;
+    if ((match = value.match(/^(\d+)年日记$/))) return `${match[1]}-Year Journal`;
+    if ((match = value.match(/^(\d+)年同日$/))) return `Same Day · ${match[1]} Years`;
+    if ((match = value.match(/^(\d+) 年前$/))) return `${match[1]} year${match[1] === '1' ? '' : 's'} ago`;
+    if ((match = value.match(/^(\d+) 年后$/))) return `In ${match[1]} year${match[1] === '1' ? '' : 's'}`;
+    if (value === '今年') return 'This year';
+    if ((match = value.match(/^这一天的(\d+)年$/))) return `${match[1]} years on this day`;
+    if ((match = value.match(/^(\d+) 篇日记$/))) return `${match[1]} ${match[1] === '1' ? 'entry' : 'entries'}`;
+    if ((match = value.match(/^将导出 (\d+) 篇日记$/))) return `${match[1]} ${match[1] === '1' ? 'entry' : 'entries'} selected`;
+    if ((match = value.match(/^已导出 (\d+) 篇日记$/))) return `Exported ${match[1]} ${match[1] === '1' ? 'entry' : 'entries'}`;
+    if ((match = value.match(/^已添加 (\d+) 个附件$/))) return `Added ${match[1]} attachment${match[1] === '1' ? '' : 's'}`;
+    if ((match = value.match(/^已备份 (\d+) 篇日记和 (\d+) 个附件$/))) return `Backed up ${match[1]} entries and ${match[2]} attachments`;
+    if ((match = value.match(/^已导入 (\d+) 篇日记$/))) return `Imported ${match[1]} entries`;
+    if ((match = value.match(/^当前范围：(\d+)—(\d+)，共 (\d+) 年。可设为 3 年、4 年、5 年或其他年数（最多 20 年）。$/))) return `Current range: ${match[1]}–${match[2]}, ${match[3]} years. Choose 3, 4, 5 or any number up to 20.`;
+    if ((match = value.match(/^(\d{2}) 月 (\d{2}) 日 · (\d+)—(\d+)$/))) return `${match[1]}/${match[2]} · ${match[3]}–${match[4]}`;
+    return value;
+  }
+  function applyPreferences() {
+    const language = effectiveLanguage(), theme = effectiveTheme();
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === 'dark' ? '#171c19' : '#f8f3e8';
+  }
+  function translateUI(root) {
+    if (effectiveLanguage() !== 'en') return;
+    const skip = '.tag-list,.result-card p,.result-card div,.auth-email,.viewer-name,textarea,option[data-user-option]';
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(node => {
+      const parent = node.parentElement;
+      if (!parent || parent.closest(skip) || ['SCRIPT','STYLE'].includes(parent.tagName)) return;
+      const raw = node.nodeValue, trimmed = raw.trim();
+      if (!trimmed) return;
+      const translated = tr(trimmed);
+      if (translated !== trimmed) node.nodeValue = raw.replace(trimmed, translated);
+    });
+    root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(element => ['placeholder','aria-label','title'].forEach(attr => { if (element.hasAttribute(attr)) element.setAttribute(attr, tr(element.getAttribute(attr))); }));
+  }
+
   function activeEntryKey() { return currentUser ? `${ENTRY_KEY}.${currentUser.uid}` : ENTRY_KEY; }
   function activeSettingsKey() { return currentUser ? `${SETTINGS_KEY}.${currentUser.uid}` : SETTINGS_KEY; }
   function cloudUserPath() { return `users/${currentUser.uid}`; }
   function setSyncState(value) {
     syncState = value;
     const label = document.querySelector('.sync-banner strong');
-    if (label && currentUser) label.textContent = value;
+    if (label && currentUser) label.textContent = tr(value);
   }
 
   function openMediaDB() {
@@ -146,7 +204,9 @@
   function normalizeSettings(value) {
     return {
       startYear: clamp(parseInt(value && value.startYear, 10) || defaults.startYear, 1900, 2200),
-      yearCount: clamp(parseInt(value && value.yearCount, 10) || 5, 1, 20)
+      yearCount: clamp(parseInt(value && value.yearCount, 10) || 5, 1, 20),
+      language: ['system', 'zh', 'en'].includes(value && value.language) ? value.language : 'system',
+      theme: ['system', 'light', 'dark'].includes(value && value.theme) ? value.theme : 'system'
     };
   }
   function localDate(date) {
@@ -172,12 +232,12 @@
   }
   function yearLabel(year) {
     const current = now.getFullYear();
-    if (year === current) return '今年';
-    return year < current ? `${current - year} 年前` : `${year - current} 年后`;
+    if (year === current) return tr('今年');
+    return tr(year < current ? `${current - year} 年前` : `${year - current} 年后`);
   }
-  function journalTitle() { return `${settings.yearCount}年日记`; }
+  function journalTitle() { return tr(`${settings.yearCount}年日记`); }
   function formatDate(value) {
-    return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(parseDate(value));
+    return new Intl.DateTimeFormat(effectiveLanguage() === 'zh' ? 'zh-CN' : 'en-CA', { year: 'numeric', month: 'long', day: 'numeric' }).format(parseDate(value));
   }
   function escapeHTML(value) {
     return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[ch]));
@@ -216,7 +276,7 @@
   function showToast(message) {
     let toast = document.querySelector('.toast');
     if (!toast) { toast = document.createElement('div'); toast.className = 'toast'; document.body.appendChild(toast); }
-    toast.textContent = '✓ ' + message;
+    toast.textContent = '✓ ' + tr(message);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.remove(), 2600);
   }
@@ -249,7 +309,7 @@
       const media = renderMediaItems(date);
       return `<article class="entry-card ${year === now.getFullYear() ? 'current' : ''}"><div class="year-rail"><strong>${year}</strong><span>${yearLabel(year)}</span><i></i></div><div class="entry-body"><textarea data-entry-date="${date}" placeholder="${year === now.getFullYear() ? '今天发生了什么？此刻心里有什么？' : '这一年还没有留下文字…'}">${escapeHTML(entry.text)}</textarea>${media ? `<div class="media-grid">${media}</div>` : ''}<div class="attachment-row"><label class="attachment-button">＋ 照片 / 视频 / 音频<input data-media-input="${date}" type="file" accept="image/*,video/*,audio/*" multiple></label><small>仅本机 · Live Photo 需同时选择原图和同名 MOV</small></div><div class="tag-list">${tags}</div><div class="tag-input-row"><span>#</span><input data-tag-input="${date}" placeholder="添加标签，用逗号分隔"><button data-action="add-tag" data-date="${date}">添加</button></div>${entry.updatedAt || media ? `<div class="saved-state"><span>✓</span> ${currentUser ? '文字自动保存并同步' : '已自动保存到本机'}</div>` : ''}</div></article>`;
     }).join('');
-    const displayDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(parseDate(selectedDate));
+    const displayDate = new Intl.DateTimeFormat(effectiveLanguage() === 'zh' ? 'zh-CN' : 'en-CA', { month: 'long', day: 'numeric', weekday: 'long' }).format(parseDate(selectedDate));
     return shell(`<section class="date-hero"><button class="arrow" data-action="day" data-offset="-1">‹</button><div><div class="eyebrow">今天，写下一点点</div><button class="date-picker-button" data-action="pick-date"><span>${displayDate}</span><i>⌄</i></button><div class="quick-date-row"><label>📅 快速选择日期<input id="date-picker" type="date" value="${selectedDate}" aria-label="快速选择日期"></label>${selectedDate !== localDate(now) ? '<button data-action="today">回到今天</button>' : ''}</div><p>${selectedDate === localDate(now) ? '此刻会成为明年的回忆。' : '翻开这一天，看看时光留下了什么。'}</p></div><button class="arrow" data-action="day" data-offset="1">›</button></section><section class="progress-card"><div><span>这一天的${settings.yearCount}年</span><strong>${filled}<small>/${settings.yearCount}</small></strong></div><div class="progress-track"><span style="width:${filled / settings.yearCount * 100}%"></span></div></section><section class="year-stack">${cards}</section>`);
   }
 
@@ -277,20 +337,23 @@
     }).sort((a, b) => a.date.localeCompare(b.date));
   }
   function exportName() {
-    const tagPart = exportTag ? `-${exportTag}` : '-全部标签';
-    const datePart = exportRange === 'same-day' ? `-${selectedDate.slice(5)}-${settings.yearCount}年同日` : exportRange === 'custom' ? `-${customStart}至${customEnd}` : '-全部日期';
+    const english = effectiveLanguage() === 'en';
+    const tagPart = exportTag ? `-${exportTag}` : english ? '-all-tags' : '-全部标签';
+    const datePart = exportRange === 'same-day' ? `-${selectedDate.slice(5)}-${english ? `${settings.yearCount}-year-same-day` : `${settings.yearCount}年同日`}` : exportRange === 'custom' ? `-${customStart}${english ? '-to-' : '至'}${customEnd}` : english ? '-all-dates' : '-全部日期';
     return `${journalTitle()}${tagPart}${datePart}`;
   }
   function renderSettings() {
     const tags = allTags(), selected = exportEntries();
     const options = tags.map(tag => `<option value="${escapeHTML(tag)}" ${exportTag === tag ? 'selected' : ''}>#${escapeHTML(tag)}</option>`).join('');
     const first = settings.startYear, last = settings.startYear + settings.yearCount - 1;
-    return shell(`<section class="panel-page settings-page"><div class="page-heading"><span>妥善收藏</span><h1>设置与导出</h1><p>自定义日记年份，并导出你想保留的部分。</p></div><div class="settings-card account-card"><h2>多设备文字同步</h2>${currentUser ? `<p>当前账号：<strong>${escapeHTML(currentUser.email || '')}</strong></p><div class="settings-saved">✓ 文字、Tag 和年份设置会自动同步；媒体附件仅保存在本机。</div><button class="account-manage" data-action="open-auth">查看同步账号</button>` : '<p>登录后，文字、Tag 和年份设置可以在手机、iPad 和电脑之间自动同步。</p><button class="primary account-login" data-action="open-auth">登录或创建账号</button>'}</div><div class="settings-card"><h2>日记年份设置</h2><div class="configuration-grid"><label>从哪一年开始<input id="start-year" type="number" min="1900" max="2200" inputmode="numeric" value="${settings.startYear}"></label><label>一共记录多少年<input id="year-count" type="number" min="1" max="20" inputmode="numeric" value="${settings.yearCount}"></label></div><p class="configuration-note">当前范围：${first}—${last}，共 ${settings.yearCount} 年。可设为 3 年、4 年、5 年或其他年数（最多 20 年）。</p><div class="settings-saved">修改后自动保存；已有日记不会被删除。</div></div><div class="settings-card"><h2>选择导出范围</h2><label>标签<select id="export-tag"><option value="">全部标签</option>${options}</select></label><div class="segmented"><button class="${exportRange === 'same-day' ? 'active' : ''}" data-action="export-range" data-range="same-day">${settings.yearCount}年同日</button><button class="${exportRange === 'custom' ? 'active' : ''}" data-action="export-range" data-range="custom">自定义日期</button><button class="${exportRange === 'all' ? 'active' : ''}" data-action="export-range" data-range="all">全部日期</button></div>${exportRange === 'same-day' ? `<div class="range-summary">${selectedDate.slice(5).replace('-', ' 月 ')} 日 · ${first}—${last}</div>` : ''}${exportRange === 'custom' ? `<div class="date-range"><label>开始<input id="custom-start" type="date" value="${customStart}"></label><span>—</span><label>结束<input id="custom-end" type="date" value="${customEnd}"></label></div>` : ''}<div class="selection-count">将导出 <strong>${selected.length}</strong> 篇日记</div><div class="export-buttons"><button class="primary" data-action="export" data-format="pdf">导出 PDF</button><button data-action="export" data-format="md">Markdown</button><button data-action="export" data-format="json">JSON</button></div><p class="pdf-note">PDF 会包含本机照片缩略图；视频和音频以附件名称列出。</p></div><div class="settings-card"><h2>完整备份与恢复</h2><p>完整 JSON 备份包含当前账号的正文、标签、年份设置及这台设备上的媒体附件。</p><div class="button-pair"><button data-action="backup">下载完整备份</button><label class="file-button">从备份恢复<input id="restore-file" type="file" accept="application/json,.json"></label></div></div><div class="privacy-note"><span>◉</span><div><strong>${currentUser ? '文字私人云端同步，附件只存本机' : '当前全部保存在本机'}</strong><p>${currentUser ? '朋友之间的数据互相隔离。照片、视频和音频不会上传云端。' : '登录后才会同步文字、Tag 和年份设置。'}</p></div></div>${installPrompt ? '<button class="install-button" data-action="install">＋ 安装到桌面</button>' : '<div class="ios-tip"><strong>安装到手机桌面</strong><p>iPhone/iPad：用 Safari 打开后，点“分享” → “添加到主屏幕”。</p></div>'}</section>`);
+    return shell(`<section class="panel-page settings-page"><div class="page-heading"><span>妥善收藏</span><h1>设置与导出</h1><p>自定义日记年份，并导出你想保留的部分。</p></div><div class="settings-card preferences-card"><h2>显示与语言</h2><div class="configuration-grid"><label>语言<select id="language-setting"><option value="system" ${settings.language === 'system' ? 'selected' : ''}>跟随系统</option><option value="zh" ${settings.language === 'zh' ? 'selected' : ''}>中文</option><option value="en" ${settings.language === 'en' ? 'selected' : ''}>English</option></select></label><label>主题<select id="theme-setting"><option value="system" ${settings.theme === 'system' ? 'selected' : ''}>跟随系统</option><option value="light" ${settings.theme === 'light' ? 'selected' : ''}>白天模式</option><option value="dark" ${settings.theme === 'dark' ? 'selected' : ''}>黑夜模式</option></select></label></div><p class="configuration-note">默认跟随手机系统；也可以在这里固定选择。</p></div><div class="settings-card account-card"><h2>多设备文字同步</h2>${currentUser ? `<p>当前账号：<strong>${escapeHTML(currentUser.email || '')}</strong></p><div class="settings-saved">✓ 文字、Tag 和年份设置会自动同步；媒体附件仅保存在本机。</div><button class="account-manage" data-action="open-auth">查看同步账号</button>` : '<p>登录后，文字、Tag 和年份设置可以在手机、iPad 和电脑之间自动同步。</p><button class="primary account-login" data-action="open-auth">登录或创建账号</button>'}</div><div class="settings-card"><h2>日记年份设置</h2><div class="configuration-grid"><label>从哪一年开始<input id="start-year" type="number" min="1900" max="2200" inputmode="numeric" value="${settings.startYear}"></label><label>一共记录多少年<input id="year-count" type="number" min="1" max="20" inputmode="numeric" value="${settings.yearCount}"></label></div><p class="configuration-note">当前范围：${first}—${last}，共 ${settings.yearCount} 年。可设为 3 年、4 年、5 年或其他年数（最多 20 年）。</p><div class="settings-saved">修改后自动保存；已有日记不会被删除。</div></div><div class="settings-card"><h2>选择导出范围</h2><label>标签<select id="export-tag"><option value="">全部标签</option>${options}</select></label><div class="segmented"><button class="${exportRange === 'same-day' ? 'active' : ''}" data-action="export-range" data-range="same-day">${settings.yearCount}年同日</button><button class="${exportRange === 'custom' ? 'active' : ''}" data-action="export-range" data-range="custom">自定义日期</button><button class="${exportRange === 'all' ? 'active' : ''}" data-action="export-range" data-range="all">全部日期</button></div>${exportRange === 'same-day' ? `<div class="range-summary">${selectedDate.slice(5).replace('-', ' 月 ')} 日 · ${first}—${last}</div>` : ''}${exportRange === 'custom' ? `<div class="date-range"><label>开始<input id="custom-start" type="date" value="${customStart}"></label><span>—</span><label>结束<input id="custom-end" type="date" value="${customEnd}"></label></div>` : ''}<div class="selection-count">将导出 <strong>${selected.length}</strong> 篇日记</div><div class="export-buttons"><button class="primary" data-action="export" data-format="pdf">导出 PDF</button><button data-action="export" data-format="md">Markdown</button><button data-action="export" data-format="json">JSON</button></div><p class="pdf-note">PDF 会包含本机照片缩略图；视频和音频以附件名称列出。</p></div><div class="settings-card"><h2>完整备份与恢复</h2><p>完整 JSON 备份包含当前账号的正文、标签、年份设置及这台设备上的媒体附件。</p><div class="button-pair"><button data-action="backup">下载完整备份</button><label class="file-button">从备份恢复<input id="restore-file" type="file" accept="application/json,.json"></label></div></div><div class="privacy-note"><span>◉</span><div><strong>${currentUser ? '文字私人云端同步，附件只存本机' : '当前全部保存在本机'}</strong><p>${currentUser ? '朋友之间的数据互相隔离。照片、视频和音频不会上传云端。' : '登录后才会同步文字、Tag 和年份设置。'}</p></div></div>${installPrompt ? '<button class="install-button" data-action="install">＋ 安装到桌面</button>' : '<div class="ios-tip"><strong>安装到手机桌面</strong><p>iPhone/iPad：用 Safari 打开后，点“分享” → “添加到主屏幕”。</p></div>'}</section>`);
   }
 
   function render(focusId) {
+    applyPreferences();
     document.getElementById('app').innerHTML = view === 'today' ? renderToday() : view === 'search' ? renderSearch() : renderSettings();
     document.title = journalTitle();
+    translateUI(document.getElementById('app'));
     if (focusId) {
       const element = document.getElementById(focusId);
       if (element) { element.focus(); element.setSelectionRange?.(element.value.length, element.value.length); }
@@ -318,11 +381,12 @@
   function printPDF(name, selected) {
     const popup = window.open('', '_blank');
     if (!popup) return showToast('请允许弹出窗口后重试');
+    const english = effectiveLanguage() === 'en';
     const articles = selected.map(entry => {
-      const media = (mediaByDate[entry.date] || []).map(item => item.type.startsWith('image/') ? `<img src="${mediaUrl(item)}" alt="${escapeHTML(item.name)}">` : `<div class="media-name">${item.type.startsWith('video/') ? '视频' : '音频'}：${escapeHTML(item.name)}</div>`).join('');
+      const media = (mediaByDate[entry.date] || []).map(item => item.type.startsWith('image/') ? `<img src="${mediaUrl(item)}" alt="${escapeHTML(item.name)}">` : `<div class="media-name">${item.type.startsWith('video/') ? (english ? 'Video' : '视频') : (english ? 'Audio' : '音频')}：${escapeHTML(item.name)}</div>`).join('');
       return `<article><time>${escapeHTML(formatDate(entry.date))}</time><div class="tags">${(entry.tags || []).map(tag => `<span>#${escapeHTML(tag)}</span>`).join('')}</div><p>${escapeHTML(entry.text).replace(/\n/g, '<br>')}</p>${media ? `<div class="print-media">${media}</div>` : ''}</article>`;
     }).join('');
-    popup.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHTML(name)}</title><style>@page{size:A4;margin:18mm}*{box-sizing:border-box}body{font-family:'Noto Serif SC','Songti SC',serif;color:#26342d;margin:0}header{border-bottom:2px solid #708a76;padding-bottom:14px;margin-bottom:22px}h1{font-size:25px;margin:0 0 7px}header p{margin:0;color:#7e857e;font-size:12px}article{break-inside:avoid;border-bottom:1px solid #ddd8cd;padding:0 0 20px;margin:0 0 22px}time{font-weight:700;color:#49604f}.tags{margin:8px 0}.tags span{display:inline-block;background:#edf1eb;color:#5f7764;border-radius:10px;padding:3px 7px;margin-right:5px;font-size:11px}article p{font-size:14px;line-height:1.9;margin:8px 0 0}.print-media{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.print-media img{width:150px;height:110px;object-fit:cover;border-radius:8px}.media-name{font:11px sans-serif;color:#667;padding:6px 8px;background:#f2f1ed;border-radius:6px}.hint{position:fixed;bottom:6px;right:10px;font:10px sans-serif;color:#999}@media print{.hint{display:none}}</style></head><body><header><h1>${escapeHTML(name)}</h1><p>共 ${selected.length} 篇 · 导出于 ${escapeHTML(formatDate(localDate(now)))}</p></header>${articles}<div class="hint">在打印窗口中选择“另存为 PDF”</div><script>window.onload=()=>setTimeout(()=>window.print(),600)<\/script></body></html>`);
+    popup.document.write(`<!doctype html><html lang="${english ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><title>${escapeHTML(name)}</title><style>@page{size:A4;margin:18mm}*{box-sizing:border-box}body{font-family:'Noto Serif SC','Songti SC',serif;color:#26342d;margin:0}header{border-bottom:2px solid #708a76;padding-bottom:14px;margin-bottom:22px}h1{font-size:25px;margin:0 0 7px}header p{margin:0;color:#7e857e;font-size:12px}article{break-inside:avoid;border-bottom:1px solid #ddd8cd;padding:0 0 20px;margin:0 0 22px}time{font-weight:700;color:#49604f}.tags{margin:8px 0}.tags span{display:inline-block;background:#edf1eb;color:#5f7764;border-radius:10px;padding:3px 7px;margin-right:5px;font-size:11px}article p{font-size:14px;line-height:1.9;margin:8px 0 0}.print-media{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.print-media img{width:150px;height:110px;object-fit:cover;border-radius:8px}.media-name{font:11px sans-serif;color:#667;padding:6px 8px;background:#f2f1ed;border-radius:6px}.hint{position:fixed;bottom:6px;right:10px;font:10px sans-serif;color:#999}@media print{.hint{display:none}}</style></head><body><header><h1>${escapeHTML(name)}</h1><p>${english ? `${selected.length} entries · Exported ${escapeHTML(formatDate(localDate(now)))}` : `共 ${selected.length} 篇 · 导出于 ${escapeHTML(formatDate(localDate(now)))}`}</p></header>${articles}<div class="hint">${english ? 'Choose “Save as PDF” in the print dialog' : '在打印窗口中选择“另存为 PDF”'}</div><script>window.onload=()=>setTimeout(()=>window.print(),600)<\/script></body></html>`);
     popup.document.close();
   }
   function addTags(date, value) {
@@ -475,6 +539,8 @@
     if (target.id === 'date-picker') { selectedDate = target.value; render(); }
     if (target.id === 'start-year') { settings.startYear = clamp(parseInt(target.value, 10) || defaults.startYear, 1900, 2200); saveSettings(); render(); showToast('年份设置已保存'); }
     if (target.id === 'year-count') { settings.yearCount = clamp(parseInt(target.value, 10) || 5, 1, 20); saveSettings(); render(); showToast('年数设置已保存'); }
+    if (target.id === 'language-setting') { settings.language = target.value; saveSettings(); render(); showToast(settings.language === 'system' ? '语言将跟随系统' : '语言设置已保存'); }
+    if (target.id === 'theme-setting') { settings.theme = target.value; saveSettings(); render(); showToast(settings.theme === 'system' ? '主题将跟随系统' : '主题设置已保存'); }
     if (target.id === 'export-tag') { exportTag = target.value; render(); }
     if (target.id === 'custom-start') { customStart = target.value; render(); }
     if (target.id === 'custom-end') { customEnd = target.value; render(); }
@@ -522,7 +588,7 @@
     if (action === 'auth-tab') { authDialog = button.dataset.mode; authError = ''; render(); }
     if (action === 'logout' && auth) { authDialog = ''; await auth.signOut(); showToast('已退出登录'); }
     if (action === 'reset-password' && auth) {
-      const email = window.prompt('请输入注册邮箱，我们会发送密码重设邮件：');
+      const email = window.prompt(tr('请输入注册邮箱，我们会发送密码重设邮件：'));
       if (email) try { await auth.sendPasswordResetEmail(email.trim()); showToast('密码重设邮件已发送'); } catch (error) { authError = friendlyAuthError(error); render(); }
     }
     if (action === 'search-tag') { searchTag = button.dataset.tag; render(); }
@@ -535,6 +601,8 @@
   });
 
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; if (view === 'settings') render(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (settings.theme === 'system') render(); });
+  window.addEventListener('languagechange', () => { if (settings.language === 'system') render(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   saveSettings();
   loadMedia().then(render).catch(() => { render(); showToast('媒体存储暂时无法使用'); });
